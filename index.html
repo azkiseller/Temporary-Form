@@ -884,8 +884,7 @@ function renderResponses() {
       ${shiftControlHTML(teamRows())}
       <span class="spacer"></span>
       <button class="btn ghost sm" id="rr">${IC.refresh} بروزرسانی</button>
-      ${sup ? `<button class="btn primary" id="rx" ${rows.length ? "" : "disabled"}>${IC.dl} دانلود Excel ثبت‌ها</button>`
-            : `<button class="btn ghost sm" id="goPivot">${IC.dl} خروجی Excel در «مدیریت تسک»</button>`}
+      <button class="btn primary" id="rx" ${rows.length ? "" : "disabled"}>${IC.dl} دانلود Excel ثبت‌ها</button>
     </div></section>
     <div class="summary-row">
       <div class="summary-card"><div class="label">کل ثبت‌ها</div><div class="value">${fa(base.length)}</div></div>
@@ -1037,7 +1036,7 @@ async function exportSubmissions(f, cols, rows, optF) {
   const sum = [sumHead, ...list.map(p => [p.u, p.n, p.t, p.sh, ...tasks.map(t => p.c[t] || ""), p.s, p.d || ""]),
     ["جمع کل", "", "", "", ...tasks.map(t => list.reduce((a, p) => a + (p.c[t] || 0), 0)), rows.length, list.reduce((a, p) => a + p.d, 0) || ""]];
   const a = jStr(S.range.from).replace(/\//g, "-"), b = jStr(S.range.to).replace(/\//g, "-");
-  const name = `ثبت‌ها - ${S.respTeam || "همه تیم‌ها"}${S.respShift ? " - شیفت " + S.respShift : ""} - ${a === b ? a : a + " تا " + b}`;
+  const name = `ثبت‌ها - ${isSup() ? (S.respTeam || "همه تیم‌ها") : (S.me.team || "")}${S.respShift ? " - شیفت " + S.respShift : ""} - ${a === b ? a : a + " تا " + b}`;
   const btn = $("#rx"); if (btn) btn.disabled = true;
   try {
     if (!window.XLSX) await loadScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
