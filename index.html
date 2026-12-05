@@ -38,6 +38,7 @@
   --good: #1FA971;   --good-soft: rgba(31,169,113,.14);
   --warn: #C9780C;   --warn-soft: rgba(224,138,23,.16);
   --gray: #5B6474;   --gray-soft: rgba(91,100,116,.13);
+  --purple: #7A47C2; --purple-soft: rgba(122,71,194,.13);
   --radius-lg: 20px; --radius: 14px; --radius-sm: 9px; --glass-blur: 18px;
   --shadow-card: 0 8px 28px rgba(15,72,150,.14), inset 0 1px 0 rgba(255,255,255,.6);
   --shadow-float: 0 24px 55px -14px rgba(15,72,150,.22), inset 0 1px 0 rgba(255,255,255,.7);
@@ -57,6 +58,7 @@ html[data-theme="dark"] {
   --good: #34C98C;   --good-soft: rgba(52,201,140,.18);
   --warn: #F2A93B;   --warn-soft: rgba(242,169,59,.18);
   --gray: #A3AEC2;   --gray-soft: rgba(163,174,194,.15);
+  --purple: #B9A2FF; --purple-soft: rgba(167,139,250,.17);
   --shadow-card: 0 8px 32px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.08);
   --shadow-float: 0 24px 60px -16px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.1);
   --topbar-bg: rgba(10,15,28,.22);
@@ -352,9 +354,10 @@ table.pivot .name-c { font-weight: 700; }
 .shift-seg button small { opacity: .75; font-weight: 600; }
 .pill .tag { padding: 1px 9px; font-size: 11px; }
 .mode-seg button.on { background: linear-gradient(135deg, var(--accent), var(--accent-deep)); color: #fff; }
-.assist-panel.on { border-color: rgba(224,138,23,.55); background: linear-gradient(135deg, var(--warn-soft), var(--surface)); }
-.assist-panel.on .mode-seg button.on { background: linear-gradient(135deg, #F2A93B, #E07A17); }
-.assist-note { margin-top: 10px; font-size: 12.5px; font-weight: 700; color: var(--warn); }
+.tag.assist { background: var(--purple-soft); color: var(--purple); }
+.assist-panel.on { border-color: rgba(122,71,194,.45); background: linear-gradient(135deg, var(--purple-soft), var(--surface)); }
+.assist-panel.on .mode-seg button.on { background: linear-gradient(135deg, #9B6BE0, #7A47C2); }
+.assist-note { margin-top: 10px; font-size: 12.5px; font-weight: 700; color: var(--purple); }
 .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 10000; padding: 10px 20px; border-radius: 999px; font-size: 13px; font-weight: 700;
   background: var(--pop-bg); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow-float); animation: rise .18s ease;
   -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
@@ -422,7 +425,7 @@ S.assist = {on: false, team: null};
 const workTeam = () => (S.assist.on && S.assist.team) ? S.assist.team : S.me?.team;
 const assistLabel = r => !r.assist ? "" :
   (isSup() || r.team === S.me?.team) ? `کمکی از ${r.home_team || "—"}` : `کمکی به ${r.team}`;
-const assistTag = r => r.assist ? ` <span class="tag warn" title="ثبت کمکی">${esc(assistLabel(r))}</span>` : "";
+const assistTag = r => r.assist ? ` <span class="tag assist" title="ثبت کمکی">${esc(assistLabel(r))}</span>` : "";
 const optsFor = (f, team) => (f.team_options && team && f.team_options[team]) || f.options || [];
 
 async function api(fn, args = {}) {
@@ -555,7 +558,7 @@ function renderMyForms() {
 function fieldBody(f) {
   const v = S.vals[f.id];
   if (HAS_OPTS(f.type)) {
-    if (S.assist.on && !S.assist.team && f.team_options) return `<div class="msg" style="color:var(--warn)">اول تیمی را که به آن کمک می‌کنید از بالا انتخاب کنید.</div>`;
+    if (S.assist.on && !S.assist.team && f.team_options) return `<div class="msg" style="color:var(--purple)">اول تیمی را که به آن کمک می‌کنید از بالا انتخاب کنید.</div>`;
     const multi = f.type === "checkbox", opts = optsFor(f, workTeam());
     if (!opts.length) return `<div class="msg">هنوز گزینه‌ای برای تیم شما تعریف نشده است.</div>`;
     return `<div class="opt-grid" data-opts="${f.id}">${opts.map(o => {
@@ -625,7 +628,7 @@ function renderFill(okMsg = "") {
     </form>`}
     <section class="panel" style="margin-top:18px"><div class="tbar"><h2><span class="step">${fa(n + 1)}</span>ثبت‌های اخیر من</h2><span class="spacer"></span><span class="count-badge"><b>${fa(S.recent.length)}</b> مورد آخر</span></div>
       <div class="tablewrap" style="max-height:380px"><table><thead><tr><th>زمان ثبت</th>${qs.map(c => `<th>${esc(c.label)}</th>`).join("")}</tr></thead><tbody>
-      ${S.recent.length ? S.recent.map(r => `<tr><td class="nowrap">${fmtDT(r.created_at)}${r.assist ? ` <span class="tag warn">کمکی به ${esc(r.team)}</span>` : ""}</td>${qs.map(c => `<td>${c.id === "order_no" ? `<b>${esc(labelOf(c, r.data[c.id]))}</b>` : esc(labelOf(c, r.data[c.id]))}</td>`).join("")}</tr>`).join("")
+      ${S.recent.length ? S.recent.map(r => `<tr><td class="nowrap">${fmtDT(r.created_at)}${r.assist ? ` <span class="tag assist">کمکی به ${esc(r.team)}</span>` : ""}</td>${qs.map(c => `<td>${c.id === "order_no" ? `<b>${esc(labelOf(c, r.data[c.id]))}</b>` : esc(labelOf(c, r.data[c.id]))}</td>`).join("")}</tr>`).join("")
         : `<tr><td colspan="${qs.length + 1}" class="empty">هنوز ثبتی ندارید</td></tr>`}</tbody></table></div></section>`;
   if ($("#back")) $("#back").onclick = () => { S.vals = {}; go("fill"); };
   if (done) return;
@@ -1052,7 +1055,7 @@ function renderPivot() {
       <tr><th data-sort="__code" class="sortable">کد داخلی${arrow("__code")}</th><th data-sort="__name" class="sortable">نام کارشناس${arrow("__name")}</th>${shOn ? `<th data-sort="__shift" class="sortable">شیفت${arrow("__shift")}</th>` : ""}${sup && !P.team ? "<th>تیم</th>" : ""}
         ${P.cols.map(c => `<th data-sort="${esc(c)}" class="sortable task-h">${esc(c)}${arrow(c)}</th>`).join("")}
         <th data-sort="__total" class="sortable tot-col">جمع کل${arrow("__total")}</th></tr></thead><tbody>
-      ${P.list.map(p => `<tr${p.d ? ' class="has-dup"' : ""}><td class="code" style="text-align:right">${esc(p.u)}</td><td class="nowrap name-c">${esc(p.n)}${p.a ? ` <span class="tag warn" title="${fa(p.a)} ثبت کمکی">کمکی از ${esc(p.home)}</span>` : ""}${p.d ? ` <span class="tag bad" title="ثبت تکراری">${fa(p.d)} تکراری</span>` : ""}</td>${shOn ? `<td class="nowrap">${shiftTag(p.sh)}</td>` : ""}${sup && !P.team ? `<td class="nowrap">${esc(p.t)}</td>` : ""}
+      ${P.list.map(p => `<tr${p.d ? ' class="has-dup"' : ""}><td class="code" style="text-align:right">${esc(p.u)}</td><td class="nowrap name-c">${esc(p.n)}${p.a ? ` <span class="tag assist" title="${fa(p.a)} ثبت کمکی">کمکی از ${esc(p.home)}</span>` : ""}${p.d ? ` <span class="tag bad" title="ثبت تکراری">${fa(p.d)} تکراری</span>` : ""}</td>${shOn ? `<td class="nowrap">${shiftTag(p.sh)}</td>` : ""}${sup && !P.team ? `<td class="nowrap">${esc(p.t)}</td>` : ""}
         ${P.cols.map(c => { const v = p.c[c] || 0; return `<td class="num${v ? " hit" : ""}" ${v ? `data-u="${esc(p.u)}" data-t="${esc(c)}" style="--h:${(0.08 + 0.42 * v / maxCell).toFixed(2)}"` : ""}>${v ? fa(v) : ""}</td>`; }).join("")}
         <td class="num tot-col"><b>${fa(p.s)}</b></td></tr>`).join("")}
       </tbody><tfoot><tr><td colspan="${lead}"><b>جمع کل</b></td>${P.cols.map(c => `<td class="num"><b>${fa(P.colTot[c])}</b></td>`).join("")}<td class="num tot-col"><b>${fa(P.total)}</b></td></tr></tfoot>
