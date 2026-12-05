@@ -351,6 +351,10 @@ table.pivot .name-c { font-weight: 700; }
 .shift-seg button.on { background: linear-gradient(135deg, var(--accent), var(--accent-deep)); color: #fff; }
 .shift-seg button small { opacity: .75; font-weight: 600; }
 .pill .tag { padding: 1px 9px; font-size: 11px; }
+.mode-seg button.on { background: linear-gradient(135deg, var(--accent), var(--accent-deep)); color: #fff; }
+.assist-panel.on { border-color: rgba(224,138,23,.55); background: linear-gradient(135deg, var(--warn-soft), var(--surface)); }
+.assist-panel.on .mode-seg button.on { background: linear-gradient(135deg, #F2A93B, #E07A17); }
+.assist-note { margin-top: 10px; font-size: 12.5px; font-weight: 700; color: var(--warn); }
 .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 10000; padding: 10px 20px; border-radius: 999px; font-size: 13px; font-weight: 700;
   background: var(--pop-bg); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow-float); animation: rise .18s ease;
   -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
@@ -381,7 +385,7 @@ const HAS_OPTS = t => ["select", "radio", "checkbox"].includes(t);
 const ERR = {INVALID_LOGIN: "داخلی یا رمز عبور اشتباه است", NOT_AUTHENTICATED: "نشست شما منقضی شده؛ دوباره وارد شوید", FORBIDDEN: "دسترسی ندارید",
   FORM_NOT_AVAILABLE: "این فرم در دسترس نیست", ALREADY_SUBMITTED: "این فرم را قبلاً ثبت کرده‌اید", WRONG_PASSWORD: "رمز فعلی اشتباه است",
   WEAK_PASSWORD: "رمز باید حداقل ۶ کاراکتر باشد", BAD_USERNAME: "نام کاربری فقط عدد، حروف انگلیسی و . _ - @ (حداقل ۳ کاراکتر)", USERNAME_TAKEN: "این نام کاربری قبلاً ثبت شده",
-  SUBMIT_NOT_ALLOWED: "ثبت تسک فقط برای کاربران است؛ نقش شما نظارتی است", CANNOT_DEMOTE_SELF: "نمی‌توانید نقش یا وضعیت خودتان را تغییر دهید", TITLE_REQUIRED: "عنوان فرم را وارد کنید", NOT_FOUND: "پیدا نشد", OPTIONS_REQUIRED: "حداقل یک تسک لازم است", NOT_TEAM_FIELD: "این سؤال تسک تیمی ندارد", BAD_SHIFT: "شیفت نامعتبر است"};
+  SUBMIT_NOT_ALLOWED: "ثبت تسک فقط برای کاربران است؛ نقش شما نظارتی است", CANNOT_DEMOTE_SELF: "نمی‌توانید نقش یا وضعیت خودتان را تغییر دهید", TITLE_REQUIRED: "عنوان فرم را وارد کنید", NOT_FOUND: "پیدا نشد", OPTIONS_REQUIRED: "حداقل یک تسک لازم است", NOT_TEAM_FIELD: "این سؤال تسک تیمی ندارد", BAD_SHIFT: "شیفت نامعتبر است", BAD_TEAM: "تیم نامعتبر است"};
 
 const IC = {
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>',
@@ -413,6 +417,12 @@ function todayJ() { try { const p = new Intl.DateTimeFormat("fa-IR-u-nu-latn", {
   const g = t => p.find(x => x.type === t).value; return `${g("year")}/${g("month")}/${g("day")}`; } catch (e) { return ""; } }
 function startOfDay(days) { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (days - 1)); return d.getTime(); }
 function toast(t, err) { document.querySelectorAll(".toast").forEach(x => x.remove()); const d = document.createElement("div"); d.className = "toast" + (err ? " err" : ""); d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2800); }
+// ثبت کمکی: a user can register work for another team
+S.assist = {on: false, team: null};
+const workTeam = () => (S.assist.on && S.assist.team) ? S.assist.team : S.me?.team;
+const assistLabel = r => !r.assist ? "" :
+  (isSup() || r.team === S.me?.team) ? `کمکی از ${r.home_team || "—"}` : `کمکی به ${r.team}`;
+const assistTag = r => r.assist ? ` <span class="tag warn" title="ثبت کمکی">${esc(assistLabel(r))}</span>` : "";
 const optsFor = (f, team) => (f.team_options && team && f.team_options[team]) || f.options || [];
 
 async function api(fn, args = {}) {
@@ -456,7 +466,7 @@ function renderLogin(err = "") {
   $("#lu").focus();
   $("#lf").onsubmit = async e => { e.preventDefault(); $("#lb").disabled = true;
     try { const r = await api("gf_login", {p_username: faNum($("#lu").value), p_password: $("#lp").value});
-      S.token = r.token; S.me = r; store.set("gf_token", r.token); S.tab = homeTab(r.role); S.respForm = null; S.vals = {}; await boot();
+      S.token = r.token; S.me = r; store.set("gf_token", r.token); S.tab = homeTab(r.role); S.respForm = null; S.vals = {}; S.assist = {on: false, team: null}; S.respKind = ""; await boot();
     } catch (err) { renderLogin(err.message); } };
 }
 async function logout(expired) {
@@ -545,7 +555,8 @@ function renderMyForms() {
 function fieldBody(f) {
   const v = S.vals[f.id];
   if (HAS_OPTS(f.type)) {
-    const multi = f.type === "checkbox", opts = optsFor(f, S.me.team);
+    if (S.assist.on && !S.assist.team && f.team_options) return `<div class="msg" style="color:var(--warn)">اول تیمی را که به آن کمک می‌کنید از بالا انتخاب کنید.</div>`;
+    const multi = f.type === "checkbox", opts = optsFor(f, workTeam());
     if (!opts.length) return `<div class="msg">هنوز گزینه‌ای برای تیم شما تعریف نشده است.</div>`;
     return `<div class="opt-grid" data-opts="${f.id}">${opts.map(o => {
       const on = multi ? (v || []).includes(o) : v === o;
@@ -566,6 +577,29 @@ async function openFill(f, okMsg = "") {
   try { S.recent = pre || await api("gf_my_responses", {...T(), p_form_id: f.id}); } catch (e) { S.recent = []; }
   renderFill(okMsg);
 }
+function assistPanel(f) {
+  if (!S.me.team || !f.fields.some(x => x.team_options)) return "";
+  const others = TEAMS.filter(t => t !== S.me.team);
+  return `<section class="panel assist-panel${S.assist.on ? " on" : ""}"><div class="controls">
+      <span class="ctl">نوع ثبت</span>
+      <span class="presets mode-seg"><button type="button" data-mode="own" class="${S.assist.on ? "" : "on"}">ثبت برای تیم خودم (${esc(S.me.team)})</button><button type="button" data-mode="assist" class="${S.assist.on ? "on" : ""}">ثبت کمکی برای تیم دیگر</button></span>
+      ${S.assist.on ? `<span class="ctl">کمک به تیم</span><span class="presets mode-seg">${others.map(t => `<button type="button" data-ateam="${t}" class="${S.assist.team === t ? "on" : ""}">${t}</button>`).join("")}</span>` : ""}
+    </div>
+    ${S.assist.on ? `<div class="assist-note">${S.assist.team ? `این ثبت به نام تیم <b>${esc(S.assist.team)}</b> و به‌عنوان «کمکی از ${esc(S.me.team)}» ذخیره می‌شود. تسک‌های پایین، تسک‌های تیم ${esc(S.assist.team)} هستند.` : "تیمی را که به آن کمک می‌کنید انتخاب کنید."}</div>` : ""}
+  </section>`;
+}
+function bindAssist() {
+  const clearChoices = () => S.fill.fields.forEach(x => { if (HAS_OPTS(x.type)) delete S.vals[x.id]; });
+  const keepTyped = () => document.querySelectorAll("#ff [name]").forEach(i => S.vals[i.name] = i.value);
+  document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => {
+    const on = b.dataset.mode === "assist"; if (on === S.assist.on) return;
+    keepTyped(); S.assist = {on, team: on ? (S.assist.team || null) : null}; clearChoices(); renderFill();
+  });
+  document.querySelectorAll("[data-ateam]").forEach(b => b.onclick = () => {
+    if (S.assist.team === b.dataset.ateam) return;
+    keepTyped(); S.assist.team = b.dataset.ateam; clearChoices(); renderFill();
+  });
+}
 function renderFill(okMsg = "") {
   const f = S.fill, done = !f.allow_multiple && f.my_count > 0;
   const qs = f.fields.filter(x => x.type !== "section");
@@ -580,20 +614,22 @@ function renderFill(okMsg = "") {
       <div class="summary-card"><div class="label">${S.me.shift ? "تیم و شیفت" : "تیم"}</div><div class="value sm">${esc(S.me.team || "همه تیم‌ها")}${S.me.shift ? ` · ${S.me.shift === "صبح" ? "☀" : "☾"} شیفت ${S.me.shift}` : ""}</div></div>
     </div>
     ${done ? `<div class="panel empty">این فرم را قبلاً ثبت کرده‌اید و فقط یک بار قابل ثبت است.</div>` : `
+    ${assistPanel(f)}
     <form id="ff" autocomplete="off">
       ${f.fields.map(x => x.type === "section"
         ? `<div class="panel"><h2>${esc(x.label)}</h2>${x.help ? `<div class="help" style="margin:0">${esc(x.help)}</div>` : ""}</div>`
         : `<section class="panel${n === 0 ? " top" : ""}" data-f="${x.id}"><h2><span class="step">${fa(++n)}</span>${esc(x.label)}${x.required ? ` <span class="req">*</span>` : ""}</h2>
             ${x.help ? `<div class="help">${esc(x.help)}</div>` : ""}${fieldBody(x)}<div class="err-text" hidden></div></section>`).join("")}
-      <div class="controls"><button class="btn primary wide" id="sb">ثبت</button>
+      <div class="controls"><button class="btn primary wide" id="sb">${S.assist.on ? "ثبت کمکی" + (S.assist.team ? " برای " + esc(S.assist.team) : "") : "ثبت"}</button>
         <button type="button" class="btn ghost" id="clr">پاک کردن</button><span class="msg ${okMsg ? "ok" : ""}" id="fm" style="margin:0">${esc(okMsg)}</span></div>
     </form>`}
     <section class="panel" style="margin-top:18px"><div class="tbar"><h2><span class="step">${fa(n + 1)}</span>ثبت‌های اخیر من</h2><span class="spacer"></span><span class="count-badge"><b>${fa(S.recent.length)}</b> مورد آخر</span></div>
       <div class="tablewrap" style="max-height:380px"><table><thead><tr><th>زمان ثبت</th>${qs.map(c => `<th>${esc(c.label)}</th>`).join("")}</tr></thead><tbody>
-      ${S.recent.length ? S.recent.map(r => `<tr><td class="nowrap">${fmtDT(r.created_at)}</td>${qs.map(c => `<td>${c.id === "order_no" ? `<b>${esc(labelOf(c, r.data[c.id]))}</b>` : esc(labelOf(c, r.data[c.id]))}</td>`).join("")}</tr>`).join("")
+      ${S.recent.length ? S.recent.map(r => `<tr><td class="nowrap">${fmtDT(r.created_at)}${r.assist ? ` <span class="tag warn">کمکی به ${esc(r.team)}</span>` : ""}</td>${qs.map(c => `<td>${c.id === "order_no" ? `<b>${esc(labelOf(c, r.data[c.id]))}</b>` : esc(labelOf(c, r.data[c.id]))}</td>`).join("")}</tr>`).join("")
         : `<tr><td colspan="${qs.length + 1}" class="empty">هنوز ثبتی ندارید</td></tr>`}</tbody></table></div></section>`;
   if ($("#back")) $("#back").onclick = () => { S.vals = {}; go("fill"); };
   if (done) return;
+  bindAssist();
   document.querySelectorAll("[data-opts]").forEach(g => {
     const fld = f.fields.find(x => x.id === g.dataset.opts), multi = fld.type === "checkbox";
     g.querySelectorAll(".opt").forEach(b => b.onclick = () => {
@@ -621,15 +657,16 @@ function renderFill(okMsg = "") {
     document.querySelectorAll("[data-f]").forEach(b => { b.classList.remove("err-field"); b.querySelector(".err-text").hidden = true; });
     if (bad) { const box = document.querySelector(`[data-f="${bad[0].id}"]`); box.classList.add("err-field");
       const t = box.querySelector(".err-text"); t.textContent = bad[1]; t.hidden = false; box.scrollIntoView({behavior: "smooth", block: "center"}); return; }
+    if (S.assist.on && !S.assist.team) { $("#fm").className = "msg err"; $("#fm").textContent = "تیمی را که به آن کمک می‌کنید انتخاب کنید"; return; }
     $("#sb").disabled = true; $("#fm").className = "msg"; $("#fm").textContent = "در حال ثبت …";
     try {
-      await api("gf_submit", {...T(), p_form_id: f.id, p_data: data});
+      await api("gf_submit", {...T(), p_form_id: f.id, p_data: data, ...(S.assist.on ? {p_team: S.assist.team} : {})});
       try { S.pre = await fetchBoot(); S.forms = takePre("forms") || S.forms; } catch (e) {}
       S.fill = S.forms.find(x => x.id === f.id) || f; if (S.forms.length !== 1 && S.pre) delete S.pre.recent;
       // keep choice answers (same task is usually repeated), clear typed answers
       for (const x of f.fields) if (!HAS_OPTS(x.type)) delete S.vals[x.id];
       const ord = data.order_no ? ` — سفارش ${data.order_no}` : "";
-      await openFill(S.fill, "ثبت شد ✓" + ord);
+      await openFill(S.fill, (S.assist.on ? `ثبت کمکی برای تیم ${S.assist.team} انجام شد ✓` : "ثبت شد ✓") + ord);
     } catch (err) { $("#sb").disabled = false; $("#fm").className = "msg err"; $("#fm").textContent = err.message; }
   };
 }
@@ -853,7 +890,14 @@ function shiftControlHTML(teamRows) {
 function bindShift(rerender) { document.querySelectorAll("[data-shift]").forEach(b => b.onclick = () => { S.respShift = b.dataset.shift; S.respOpt = null; rerender(); }); }
 const cellVal = v => v == null ? "" : Array.isArray(v) ? v.join("، ") : String(v);
 const teamRows = () => S.responses.filter(r => (isSup() ? !S.respTeam || r.team === S.respTeam : true));
-const baseRows = () => teamRows().filter(r => !S.respShift || r.shift === S.respShift);
+const baseRows = () => teamRows().filter(r => (!S.respShift || r.shift === S.respShift) &&
+  (!S.respKind || (S.respKind === "assist" ? r.assist : !r.assist)));
+function kindControlHTML() {
+  if (!(S.responses || []).some(r => r.assist)) return "";
+  const n = k => teamRows().filter(r => !k || (k === "assist" ? r.assist : !r.assist)).length;
+  return `<span class="ctl">نوع <span class="presets shift-seg">${[["", "همه"], ["own", "عادی"], ["assist", "کمکی"]].map(([v, t]) =>
+    `<button data-kind="${v}" class="${(S.respKind || "") === v ? "on" : ""}">${t} <small>${fa(n(v))}</small></button>`).join("")}</span></span>`;
+}
 function renderResponses() {
   const m = $("#main"); if (!m) return;
   const f = S.reportForms.find(x => x.id === S.respForm), sup = isSup();
@@ -882,6 +926,7 @@ function renderResponses() {
       <span class="presets">${[["today", "امروز"], ["yest", "دیروز"], ["7", "۷ روز"], ["month", "این ماه"]].map(([k, t]) => `<button data-preset="${k}">${t}</button>`).join("")}</span>
       ${sup ? `<span class="ctl">تیم <select id="rt"><option value="">همه تیم‌ها</option>${TEAMS.map(t => `<option ${S.respTeam === t ? "selected" : ""}>${t}</option>`).join("")}</select></span>` : ""}
       ${shiftControlHTML(teamRows())}
+      ${kindControlHTML()}
       <span class="spacer"></span>
       <button class="btn ghost sm" id="rr">${IC.refresh} بروزرسانی</button>
       <button class="btn primary" id="rx" ${rows.length ? "" : "disabled"}>${IC.dl} دانلود Excel ثبت‌ها</button>
@@ -899,9 +944,9 @@ function renderResponses() {
       <label class="ctl" style="cursor:pointer"><input type="checkbox" id="dupOnly" ${S.dupOnly ? "checked" : ""}> فقط تکراری‌ها</label>
       <span class="count-badge"><b>${fa(rows.length)}</b> ثبت</span></div>
       <div class="tablewrap"><table><thead><tr><th>زمان ثبت</th><th>ثبت‌کننده</th><th>داخلی</th>${shOn ? "<th>شیفت</th>" : ""}${sup ? "<th>تیم</th>" : ""}${cols.map(c => `<th>${esc(c.label)}</th>`).join("")}<th></th></tr></thead><tbody>
-      ${rows.length ? rows.slice(0, LIMIT).map(r => `<tr class="${r._dup ? "dup" : ""}"><td class="nowrap">${fmtDT(r.created_at)}</td><td class="nowrap">${esc(r.full_name || "—")}</td><td>${esc(r.username || "")}</td>${shOn ? `<td class="nowrap">${shiftTag(r.shift)}</td>` : ""}${sup ? `<td class="nowrap">${esc(r.team || "—")}</td>` : ""}
+      ${rows.length ? rows.slice(0, LIMIT).map(r => `<tr class="${r._dup ? "dup" : ""}"><td class="nowrap">${fmtDT(r.created_at)}</td><td class="nowrap">${esc(r.full_name || "—")}${assistTag(r)}</td><td>${esc(r.username || "")}</td>${shOn ? `<td class="nowrap">${shiftTag(r.shift)}</td>` : ""}${sup ? `<td class="nowrap">${esc(r.team || "—")}</td>` : ""}
         ${cols.map(c => c.id === "order_no" ? `<td class="code"><b>${esc(cellVal(r.data[c.id]))}</b>${r._dup ? ` <span class="tag bad">${fa(r._dupN)}×</span>` : ""}</td>` : `<td>${esc(cellVal(r.data[c.id]))}</td>`).join("")}
-        <td><button class="icon-btn del" data-dr="${r.id}" title="حذف این ثبت">${IC.del}</button></td></tr>`).join("")
+        <td>${sup || r.team === S.me.team ? `<button class="icon-btn del" data-dr="${r.id}" title="حذف این ثبت">${IC.del}</button>` : ""}</td></tr>`).join("")
         : `<tr><td colspan="${cols.length + (sup ? 5 : 4) + (shOn ? 1 : 0)}" class="empty">در این بازه داده‌ای نیست</td></tr>`}</tbody></table>
       ${rows.length > LIMIT ? `<div class="more">نمایش ${fa(LIMIT)} از ${fa(rows.length)} — فایل Excel همه را دارد</div>` : ""}</div></section>
     ${people2.length ? `<section class="panel"><div class="tbar"><h2><span class="step">۲</span>به تفکیک نفرات</h2></div>
@@ -910,6 +955,7 @@ function renderResponses() {
       </tbody></table></div></section>` : ""}`;
   if ($("#rf")) $("#rf").onchange = async e => { S.respForm = e.target.value; S.respFilter = ""; S.respOpt = null; await loadResponses(); };
   bindShift(renderResponses);
+  document.querySelectorAll("[data-kind]").forEach(b => b.onclick = () => { S.respKind = b.dataset.kind; S.respOpt = null; renderResponses(); });
   $("#rq").oninput = e => { S.respFilter = e.target.value; const p = e.target.selectionStart; renderResponses(); const n = $("#rq"); n.focus(); n.setSelectionRange(p, p); };
   ["from", "to"].forEach(w => { $(`#btn-${w}`).onclick = e => { e.stopPropagation(); S.cal.open === w ? closeCal() : openCal(w); }; $(`#cal-${w}`).onclick = e => e.stopPropagation(); });
   m.querySelectorAll("[data-preset]").forEach(b => b.onclick = () => setPreset(b.dataset.preset));
@@ -963,8 +1009,9 @@ function pivotData() {
   const rows = S.responses.filter(r => (!team || r.team === team) && (!S.respShift || r.shift === S.respShift));
   const per = {}, colTot = {};
   rows.forEach(r => {
-    const k = r.user_id || r.username;
-    const p = per[k] = per[k] || {id: r.user_id, u: r.username || "", n: r.full_name || "—", t: r.team || "", sh: r.shift || "", c: {}, s: 0, d: 0};
+    const k = (r.user_id || r.username) + "|" + r.team;
+    const p = per[k] = per[k] || {id: r.user_id, u: r.username || "", n: r.full_name || "—", t: r.team || "", sh: r.shift || "", c: {}, s: 0, d: 0, a: 0, home: ""};
+    if (r.assist) { p.a++; p.home = r.home_team || ""; }
     const v = optF ? (r.data[optF.id] || "—") : "ثبت"; p.c[v] = (p.c[v] || 0) + 1; p.s++; if (r._dup) p.d++;
     colTot[v] = (colTot[v] || 0) + 1;
   });
@@ -1005,7 +1052,7 @@ function renderPivot() {
       <tr><th data-sort="__code" class="sortable">کد داخلی${arrow("__code")}</th><th data-sort="__name" class="sortable">نام کارشناس${arrow("__name")}</th>${shOn ? `<th data-sort="__shift" class="sortable">شیفت${arrow("__shift")}</th>` : ""}${sup && !P.team ? "<th>تیم</th>" : ""}
         ${P.cols.map(c => `<th data-sort="${esc(c)}" class="sortable task-h">${esc(c)}${arrow(c)}</th>`).join("")}
         <th data-sort="__total" class="sortable tot-col">جمع کل${arrow("__total")}</th></tr></thead><tbody>
-      ${P.list.map(p => `<tr${p.d ? ' class="has-dup"' : ""}><td class="code" style="text-align:right">${esc(p.u)}</td><td class="nowrap name-c">${esc(p.n)}${p.d ? ` <span class="tag bad" title="ثبت تکراری">${fa(p.d)} تکراری</span>` : ""}</td>${shOn ? `<td class="nowrap">${shiftTag(p.sh)}</td>` : ""}${sup && !P.team ? `<td class="nowrap">${esc(p.t)}</td>` : ""}
+      ${P.list.map(p => `<tr${p.d ? ' class="has-dup"' : ""}><td class="code" style="text-align:right">${esc(p.u)}</td><td class="nowrap name-c">${esc(p.n)}${p.a ? ` <span class="tag warn" title="${fa(p.a)} ثبت کمکی">کمکی از ${esc(p.home)}</span>` : ""}${p.d ? ` <span class="tag bad" title="ثبت تکراری">${fa(p.d)} تکراری</span>` : ""}</td>${shOn ? `<td class="nowrap">${shiftTag(p.sh)}</td>` : ""}${sup && !P.team ? `<td class="nowrap">${esc(p.t)}</td>` : ""}
         ${P.cols.map(c => { const v = p.c[c] || 0; return `<td class="num${v ? " hit" : ""}" ${v ? `data-u="${esc(p.u)}" data-t="${esc(c)}" style="--h:${(0.08 + 0.42 * v / maxCell).toFixed(2)}"` : ""}>${v ? fa(v) : ""}</td>`; }).join("")}
         <td class="num tot-col"><b>${fa(p.s)}</b></td></tr>`).join("")}
       </tbody><tfoot><tr><td colspan="${lead}"><b>جمع کل</b></td>${P.cols.map(c => `<td class="num"><b>${fa(P.colTot[c])}</b></td>`).join("")}<td class="num tot-col"><b>${fa(P.total)}</b></td></tr></tfoot>
@@ -1023,13 +1070,13 @@ function renderPivot() {
 }
 // supervisor: everything the monitoring page currently shows (team / shift / task / duplicates / search filters)
 async function exportSubmissions(f, cols, rows, optF) {
-  const head = ["زمان ثبت", "تاریخ", "ثبت‌کننده", "داخلی", "تیم", "شیفت", ...cols.map(c => c.label), "تکراری"];
+  const head = ["زمان ثبت", "تاریخ", "ثبت‌کننده", "داخلی", "تیم", "شیفت", "نوع ثبت", ...cols.map(c => c.label), "تکراری"];
   const day = iso => { const t = new Date(new Date(iso).getTime() + TEH); return jStr(g2j(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate())); };
-  const data = rows.map(r => [fmtDT(r.created_at), day(r.created_at), r.full_name || "", r.username || "", r.team || "", r.shift || "",
+  const data = rows.map(r => [fmtDT(r.created_at), day(r.created_at), r.full_name || "", r.username || "", r.team || "", r.shift || "", r.assist ? `کمکی (از ${r.home_team || "—"} به ${r.team})` : "عادی",
     ...cols.map(c => cellVal(r.data[c.id])), r._dup ? `بله (${r._dupN} بار)` : ""]);
   // second sheet: person × task counts
   const per = {}, tasks = [];
-  rows.forEach(r => { const k = r.user_id || r.username; const p = per[k] = per[k] || {u: r.username || "", n: r.full_name || "", t: r.team || "", sh: r.shift || "", c: {}, s: 0, d: 0};
+  rows.forEach(r => { const k = (r.user_id || r.username) + "|" + r.team; const p = per[k] = per[k] || {u: r.username || "", n: r.full_name || "", t: r.team || "", sh: r.shift || "", c: {}, s: 0, d: 0};
     const v = optF ? (r.data[optF.id] || "—") : "ثبت"; if (!tasks.includes(v)) tasks.push(v); p.c[v] = (p.c[v] || 0) + 1; p.s++; if (r._dup) p.d++; });
   const list = Object.values(per).sort((a, b) => a.t.localeCompare(b.t, "fa") || b.s - a.s);
   const sumHead = ["کد داخلی", "نام کارشناس", "تیم", "شیفت", ...tasks, "جمع کل", "تکراری"];
@@ -1061,8 +1108,8 @@ async function exportPivot(P) {
   const a = jStr(S.range.from).replace(/\//g, "-"), b = jStr(S.range.to).replace(/\//g, "-");
   const name = `مدیریت تسک - ${P.team || "همه تیم‌ها"}${S.respShift ? " - شیفت " + S.respShift : ""} - ${a === b ? a : a + " تا " + b}`;
   const fcols = (P.f?.fields || []).filter(x => x.type !== "section");
-  const rawHead = ["زمان ثبت", "ثبت‌کننده", "داخلی", "شیفت", "تیم", ...fcols.map(c => c.label), "تکراری"];
-  const raw = P.rows.map(r => [fmtDT(r.created_at), r.full_name || "", r.username || "", r.shift || "", r.team || "", ...fcols.map(c => cellVal(r.data[c.id])), r._dup ? `بله (${r._dupN} بار)` : ""]);
+  const rawHead = ["زمان ثبت", "ثبت‌کننده", "داخلی", "شیفت", "تیم", "نوع ثبت", ...fcols.map(c => c.label), "تکراری"];
+  const raw = P.rows.map(r => [fmtDT(r.created_at), r.full_name || "", r.username || "", r.shift || "", r.team || "", r.assist ? `کمکی (از ${r.home_team || "—"} به ${r.team})` : "عادی", ...fcols.map(c => cellVal(r.data[c.id])), r._dup ? `بله (${r._dupN} بار)` : ""]);
   const btn = $("#px"); if (btn) btn.disabled = true;
   try {
     if (!window.XLSX) await loadScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
